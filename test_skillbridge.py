@@ -167,3 +167,16 @@ print(json.dumps({'task tracking':b'TaskList' in doc}))
         self.commit("save", self.src)
         d = self.call("maximize", "demo", "--target", 100, "--preserve", "*.py")
         self.assertFalse(any(r["file"] == "main.py" for r in d["Changes"]))
+
+    def test_invocations_preserve_paths(self):
+        self.doc.write_text(
+            DOC + "commands/demo.md\n/demo one\n/demo two\n/demo/subdir\n"
+        )
+        self.commit("save", self.src)
+        self.commit("maximize", "demo", "--target", 100)
+        dest = self.root / "converted"
+        self.call("export", "demo", "--export", dest)
+        self.assertIn(
+            "commands/demo.md\n$demo one\n$demo two\n/demo/subdir",
+            (dest / "SKILL.md").read_text(),
+        )

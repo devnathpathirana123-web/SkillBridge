@@ -1,3 +1,4 @@
+import re
 from datetime import datetime, timezone
 from fnmatch import fnmatch
 
@@ -34,6 +35,12 @@ def apply(files, patch):
             if old in line
         ):
             return
+    if patch.get("scope") == "invocation":
+        pattern = r"(?m)^" + re.escape(old) + r"(?= |$)"
+        updated, count = re.subn(pattern, lambda _: new, text)
+        if not count:
+            return
+        return {**files, path: updated.encode()}
     return {**files, path: text.replace(old, new).encode()}
 
 
@@ -94,7 +101,11 @@ def optimize(files, adapter, settings, history):
         lines = [
             i
             for i, line in enumerate(files[path].decode().splitlines(True), 1)
-            if p["old"] in line
+            if (
+                line.split(" ")[0].rstrip("\r\n") == p["old"]
+                if p.get("scope") == "invocation"
+                else p["old"] in line
+            )
         ]
         result.append(
             dict(
@@ -109,7 +120,9 @@ def optimize(files, adapter, settings, history):
                 after=digest(trial),
                 evidence=after,
                 impact="Runtime equivalence unknown. Review changed instructions and permissions.",
-                technical="Literal UTF-8 replacement of all matches",
+                technical="Replace command at line start"
+                if p.get("scope") == "invocation"
+                else "Literal UTF-8 replacement of all matches",
                 reversible=True,
                 undo=f"revert --change {key}",
             )

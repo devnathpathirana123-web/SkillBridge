@@ -66,6 +66,7 @@ def proposals(files):
             "file": "SKILL.md",
             "old": "/" + old,
             "new": "$" + old,
+            "scope": "invocation",
             "reason": "Translate slash invocation to skill mention",
         }
 
