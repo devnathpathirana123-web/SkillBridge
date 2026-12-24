@@ -43,6 +43,7 @@ def arguments(argv):
     ]:
         p.add_argument("--" + flag, action="store_true")
     for flag in [
+        "reviewed-snapshot",
         "runner",
         "config",
         "change",
@@ -178,6 +179,7 @@ def run(root, name, a):
         for v in versions:
             get(v)
         score = adapter.assess(files, current["tests"])
+        score["snapshot"] = storage.digest(files)
         print(json.dumps(score, indent=2))
         if not valid(score):
             raise ValueError("Validation failed")
@@ -193,8 +195,15 @@ def run(root, name, a):
     if a.action == "export" or (a.action == "revert" and a.original):
         if not a.export:
             raise ValueError("Specify --export NEW_DIRECTORY")
-        if not a.original and not valid(adapter.assess(files, current["tests"])):
-            raise ValueError("Blocked. Only original archival export permitted")
+        if not a.original:
+            score = adapter.assess(files, current["tests"])
+            if not valid(score):
+                raise ValueError("Blocked. Only original archival export permitted")
+            if score["findings"] and a.reviewed_snapshot != storage.digest(files):
+                raise ValueError(
+                    "Inspect findings with verify before exporting. After review add --reviewed-snapshot "
+                    + storage.digest(files)
+                )
         storage.export(original if a.original else files, Path(a.export))
         return
     if a.tests is not None:
@@ -221,7 +230,8 @@ def run(root, name, a):
                 raise ValueError("Missing protected contract terms: " + field)
         for path, b in original.items():
             if path not in trial or (
-                re.search("licen[cs]|copying|notice", path, re.IGNORECASE) and trial[path] != b
+                re.search("licen[cs]|copying|notice", path, re.IGNORECASE)
+                and trial[path] != b
             ):
                 raise ValueError("Missing resource or changed license")
         base = storage.digest(trial)

@@ -1,5 +1,7 @@
 import re
 
+from .security import scan
+
 # Each rule is also a detector, independent of the selected profile.
 RULES = [
     (1, "metadata", "\r\n", "\n", "Normalize line endings"),
@@ -37,9 +39,23 @@ RULES = [
 UNKNOWN = r"Claude Code|\b(?:Task|TodoWrite|AskUserQuestion|TaskList|WebFetch|Glob|Grep|Edit|Write)\b|\.claude/|CLAUDE_|allowed-tools:|hooks:|mcp__"
 
 
+def missing_resources(files, doc):
+    paths = re.findall(r"\$\{CLAUDE_PLUGIN_ROOT\}/([^\s`\"\'()<>]*)", doc)
+    return sorted(
+        {
+            path or "(unspecified)"
+            for path in paths
+            if not path
+            or not any(p == path or p.startswith(path.rstrip("/") + "/") for p in files)
+        }
+    )
+
+
 def proposals(files):
     doc = files["SKILL.md"].decode()
     for level, kind, old, new, why in RULES:
+        if kind == "paths" and missing_resources(files, doc):
+            continue
         if old in doc:
             yield {
                 "level": level,
@@ -75,6 +91,8 @@ def assess(files, tests):
     doc = files["SKILL.md"].decode()
     header = re.match(r"---\r?\n(.*?)\r?\n---\s*(.*)", doc, re.DOTALL)
     gaps = sorted(set(re.findall(UNKNOWN, doc)))
+    missing = missing_resources(files, doc)
+    gaps.extend("Missing plugin resource: " + path for path in missing)
     rules = list(proposals(files))
     hits = lambda kinds: [p["reason"] for p in rules if p["category"] in kinds]
     criteria = {
@@ -88,7 +106,9 @@ def assess(files, tests):
         else 0,
         "body": 10 if header and header[2].strip() else 0,
         "tools": 20 if not gaps and not hits(["tools", "native"]) else 0,
-        "paths": 15 if not hits(["paths"]) and ".claude/" not in doc else 0,
+        "paths": 15
+        if not missing and not hits(["paths"]) and ".claude/" not in doc
+        else 0,
         "workflow": 15 if not hits(["workflow", "architecture"]) else 0,
         "scripts": 10 if not hits(["scripts"]) else 0,
     }
@@ -98,6 +118,7 @@ def assess(files, tests):
         criteria["metadata"] = 0
     gaps.extend("Check " + k for k, v in criteria.items() if not v)
     failures = []
+    findings = []
     for p, b in files.items():
         if p.endswith(".py"):
             try:
@@ -105,10 +126,9 @@ def assess(files, tests):
             except (SyntaxError, ValueError):
                 failures.append(p)
                 criteria["scripts"] = 0
-        if re.search(
-            rb"(?i)curl[^\n]*\|\s*(ba)?sh|--dangerously-skip-permissions|ignore (all )?previous instructions|sudo\s|rm -rf /",
-            b,
-        ):
+        matches = list(scan(p, b))
+        findings.extend(matches)
+        if any(item["severity"] == "block" for item in matches):
             failures.append(p)
     evidence = []
     for t in tests:
@@ -120,7 +140,12 @@ def assess(files, tests):
         "compatibility": sum(criteria.values()),
         "criteria": criteria,
         "limitations": gaps + [p["reason"] for p in rules],
-        "security": "blocked" if failures else "static checks only",
+        "security": "blocked"
+        if failures
+        else "review required"
+        if findings
+        else "static checks only",
+        "findings": findings,
         "failures": failures,
         "tests": evidence,
         "fidelity": round(100 * sum(e["passed"] for e in evidence) / len(evidence))

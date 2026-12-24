@@ -53,3 +53,9 @@ For Codex proposals use --profile maximum --patches edits.json with a trusted ru
 ## Verification and roadmap
 
 Run `python3 -m unittest -v`. The implementation covers directory import, bounded optimization, local validation, reversible history and offline reporting. Further work includes a calibrated scoring rubric, broader native adapter generation, isolated cross-platform behavioral fixtures, stronger semantic dependency analysis, independent profile branches and live Codex installation tests.
+
+## Reviewing security findings
+
+Run `skillbridge verify NAME` to see the file, line, rule and severity of each scanner match. A blocked finding prevents working-version export. A narrowly recognized recursive-delete pattern in a standalone YAML documentation example requires review. Inspect the surrounding instructions and the entire package before using `skillbridge export NAME --export NEW_DIRECTORY --reviewed-snapshot HASH` with the exact reviewed snapshot hash. That flag cannot clear a blocked finding. Historical evidence in reports reflects the scanner used when the version was saved.
+
+If a plugin-root reference points outside the bundled files, SkillBridge reports the missing resource and leaves the original path intact. Discovery in Codex does not establish that Claude plugin hooks or other runtime services work.
