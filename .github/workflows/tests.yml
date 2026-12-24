@@ -1,0 +1,41 @@
+name: Platform tests
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+        python: ['3.10', '3.14']
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m pip install .
+      - run: python -m unittest -v
+      - name: Test installed CLI in PowerShell
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $env:SKILLBRIDGE_HOME = Join-Path $env:RUNNER_TEMP 'SkillBridge data'
+          Set-Location $env:RUNNER_TEMP
+          New-Item -ItemType Directory -Path 'Test data\demo'
+          Set-Content -Path 'Test data\demo\SKILL.md' -Value "---`r`nname: demo`r`ndescription: Test café`r`n---`r`nUse TodoWrite" -Encoding utf8
+          skillbridge import '.\Test data\demo'
+          $plan = skillbridge maximize demo --target 95 | ConvertFrom-Json
+          if (!$plan.Approval -or !$plan.Changes) { throw 'No conversion plan' }
+          skillbridge maximize demo --target 95 --approve $plan.Approval
+          skillbridge verify demo
+          skillbridge export demo --export '.\Converted copy'
+          if (!(Select-String 'Markdown checklist' '.\Converted copy\SKILL.md')) { throw 'Conversion failed' }
+          skillbridge revert demo --original --export '.\Original copy'
+          if ((Get-FileHash '.\Test data\demo\SKILL.md').Hash -ne (Get-FileHash '.\Original copy\SKILL.md').Hash) { throw 'Restore mismatch' }

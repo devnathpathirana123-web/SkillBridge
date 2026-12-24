@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -40,7 +41,9 @@ class CheckedAdapter:
                         capture_output=True,
                         check=False,
                         timeout=30,
-                        env={},
+                        env={"SystemRoot": os.environ["SystemRoot"]}
+                        if os.name == "nt"
+                        else {},
                     )
                 except subprocess.TimeoutExpired:
                     raise ValueError("Assessment timed out")

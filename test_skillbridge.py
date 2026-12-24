@@ -228,3 +228,27 @@ print(json.dumps({'task tracking':b'TaskList' in doc}))
         self.assertIn(
             "Missing plugin resource: assets", assess(files, [])["limitations"]
         )
+
+    def test_powershell_config(self):
+        cfg = self.root / "settings with spaces.json"
+        cfg.write_text(
+            json.dumps({"target": 95, "preserve": ["café"]}, ensure_ascii=False),
+            encoding="utf-8-sig",
+        )
+        self.assertEqual(
+            self.call("maximize", "demo", "--config", cfg)["Summary"]["requested"], 95
+        )
+
+    def test_portable_paths(self):
+        for path in [
+            "../outside",
+            "C:/outside",
+            "settings:stream",
+            r"..\outside",
+            "/absolute",
+        ]:
+            self.assertRaises(ValueError, storage.validate_path, path)
+        storage.validate_path("assets/test file.txt")
+        if os.name == "nt":
+            for path in ["CON.txt", "assets/name.", "data/NUL"]:
+                self.assertRaises(ValueError, storage.validate_path, path)

@@ -1,5 +1,4 @@
 import argparse
-import fcntl
 import json
 import os
 import re
@@ -9,6 +8,7 @@ from pathlib import Path
 from . import codex, storage
 from .contract import extract
 from .engine import PROFILES, optimize, reverse, valid
+from .locking import exclusive_lock
 from .report import diff, render, report
 from .validation import CheckedAdapter
 
@@ -64,7 +64,7 @@ def arguments(argv):
         p.add_argument("--" + flag, action="append", default=[])
     cfg = p.parse_args(argv).config
     if cfg:
-        config = json.loads(Path(cfg).read_text())
+        config = json.loads(Path(cfg).read_text(encoding="utf-8-sig"))
         if set(config) - {
             "target",
             "iterations",
@@ -90,8 +90,12 @@ def arguments(argv):
     profile = next(k for k, v in PROFILES.items() if v >= a.target)
     a.profile = a.profile or profile
     a.limit = min(a.limit, list(PROFILES).index(a.profile) + 1)
-    a.tests = json.loads(Path(a.tests).read_text()) if a.tests else None
-    a.patches = json.loads(Path(a.patches).read_text()) if a.patches else []
+    a.tests = (
+        json.loads(Path(a.tests).read_text(encoding="utf-8-sig")) if a.tests else None
+    )
+    a.patches = (
+        json.loads(Path(a.patches).read_text(encoding="utf-8-sig")) if a.patches else []
+    )
     for patch in a.patches:
         if set(patch) != {"file", "old", "new", "category", "reason"} or patch[
             "category"
@@ -148,7 +152,7 @@ def run(root, name, a):
             render(report(name, original, original, initial, adapter.assess), a.format)
         )
         return
-    versions = json.loads(index.read_text())
+    versions = json.loads(index.read_text(encoding="utf-8-sig"))
     lookup = {v["id"]: v for v in versions}
     current = versions[-1]
     if (
@@ -304,11 +308,12 @@ def run(root, name, a):
 
 def main(argv=None):
     try:
+        if os.name == "nt" and argv is None and hasattr(sys.stdout, "reconfigure"):
+            sys.stdout.reconfigure(encoding="utf-8")
         a = arguments(argv)
         root = Path(os.getenv("SKILLBRIDGE_HOME", Path.home() / ".skillbridge"))
         root.mkdir(parents=True, exist_ok=True, mode=0o700)
-        with (root / "lock").open("a") as lock:
-            fcntl.flock(lock, fcntl.LOCK_EX)
+        with exclusive_lock(root / "lock"):
             names = (
                 sorted(p.parent.name for p in root.glob("*/versions.json"))
                 if a.all
