@@ -1,6 +1,32 @@
 # SkillBridge
 
-A local, review-first Claude skill converter for Codex. Python 3.10+ on macOS or Linux. Run `python3 -m skillbridge` from this checkout or install with `python3 -m pip install .` in a virtual environment. For natural-language operation copy the bundled skills/skillbridge folder into your Codex skills directory and invoke $skillbridge.
+A local, review-first Claude skill converter for Codex. Python 3.10+ on Windows, macOS or Linux. Run `python3 -m skillbridge` from this checkout or install with `python3 -m pip install .` in a virtual environment. For natural-language operation copy the bundled skills/skillbridge folder into your Codex skills directory and invoke $skillbridge.
+
+## Windows quick start
+
+With Git and Python 3.10 or newer installed, open PowerShell in a folder where you want to keep SkillBridge.
+
+```powershell
+git clone https://github.com/devnathpathirana123-web/SkillBridge.git
+Set-Location SkillBridge
+py -3 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install .
+$sb = ".\.venv\Scripts\skillbridge.exe"
+& $sb --help
+```
+
+Try a preview with the bundled meta-skill. This example uses a separate temporary data directory for the current PowerShell session.
+
+```powershell
+$previousHome = $env:SKILLBRIDGE_HOME
+$env:SKILLBRIDGE_HOME = Join-Path $env:TEMP ([guid]::NewGuid().ToString())
+& $sb import ".\skills\skillbridge"
+& $sb maximize skillbridge --target 95 --dry-run
+& $sb verify skillbridge
+$env:SKILLBRIDGE_HOME = $previousHome
+```
+
+No WSL or PowerShell activation script is required. The default data directory is `$HOME\.skillbridge`. Use UTF-8 JSON, optionally with a byte order mark. Quote paths with spaces and use forward slashes in package-relative paths inside JSON. Use a local folder without junctions or cloud placeholders. The converter runs natively on Windows. Imported skills that call Bash or Unix tools may still require those tools.
 
 ## Applications and test results
 
