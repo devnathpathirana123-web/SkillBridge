@@ -221,7 +221,7 @@ def run(root, name, a):
                 raise ValueError("Missing protected contract terms: " + field)
         for path, b in original.items():
             if path not in trial or (
-                re.search("licen[cs]|copying|notice", path, re.I) and trial[path] != b
+                re.search("licen[cs]|copying|notice", path, re.IGNORECASE) and trial[path] != b
             ):
                 raise ValueError("Missing resource or changed license")
         base = storage.digest(trial)
