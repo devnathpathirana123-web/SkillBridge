@@ -2,6 +2,24 @@
 
 A local, review-first Claude skill converter for Codex. Python 3.10+ on macOS or Linux. Run `python3 -m skillbridge` from this checkout or install with `python3 -m pip install .` in a virtual environment. For natural-language operation copy the bundled skills/skillbridge folder into your Codex skills directory and invoke $skillbridge.
 
+## Applications and test results
+
+**18 of 19 skills loaded in Codex.** In a separate loader test, all three earlier samples also loaded, including Hookify after review. Loading means Codex discovered and enabled the skill. Full workflows still need testing.
+
+| Application | What we tested | Observed result |
+|---|---|---|
+| Analyze session usage | A synthetic transcript contained three records for two distinct requests. One record updated an earlier count. | The exported Session Report analyzer counted two requests, 60 input tokens including 40 cached, and 20 output tokens. All totals matched. |
+| Read plugin settings | A sample file contained two settings and a conflicting value in the document body. | The exported Plugin Settings parser returned both header values correctly and ignored the conflicting body text. |
+| Plan a workshop or team assessment | Five Champion Kit skills used a Claude question tool. | SkillBridge rewrote 12 prompts for chat. Reversing those substitutions reproduced the original text, including choices and consent wording. Other Claude tool references remain. |
+| Explore a design or dataset | Playground linked to six template files. | All six links resolved after export. Generated interfaces were outside this test. |
+| Review a hook tutorial | Hook Development included a destructive command as JSON test input inside a shell example. | The scanner blocked export at line 396 of the advanced reference. The example was never run. |
+
+### What the numbers cover
+
+The [Anthropic plugin snapshot](https://github.com/anthropics/claude-plugins-official/tree/c9308d8f85c0dd11919e9c9620743e5246980241/plugins) supplied 80 files across 19 new skills. [SkillBridge bef0f36](https://github.com/devnathpathirana123-web/SkillBridge/tree/bef0f36) processed the batch with a target of 100. Five packages changed, 13 passed through unchanged, and one stayed blocked. All 18 exports preserved their supporting files and restored the original file contents byte for byte. Codex Desktop 0.177.4 listed all 18 as enabled in an isolated workspace.
+
+The two utility tests used synthetic inputs. The other checks covered file integrity, prompt text, security findings and loader discovery. No skill reached a static score of 100. These results do not establish native Claude hook support, automatic permission enforcement or complete behavioral equivalence.
+
 ## Compatibility Maximisation Mode
 
 ```sh
