@@ -5,10 +5,11 @@ import re
 import sys
 from pathlib import Path
 
-from . import codex, storage
+from . import storage
 from .contract import extract
 from .engine import PROFILES, optimize, reverse, valid
 from .locking import exclusive_lock
+from .platforms import PLATFORMS
 from .report import diff, render, report
 from .validation import CheckedAdapter
 
@@ -56,6 +57,10 @@ def arguments(argv):
     ]:
         p.add_argument("--" + flag)
     p.add_argument("--format", choices=["json", "html", "md"], default="json")
+    p.add_argument("--platform", choices=PLATFORMS)
+    p.add_argument(
+        "--project", help="Export to the selected platform's skills directory"
+    )
     p.add_argument("--target", type=int)
     p.add_argument("--iterations", type=int, default=20)
     p.add_argument("--profile", choices=PROFILES)
@@ -67,6 +72,7 @@ def arguments(argv):
         config = json.loads(Path(cfg).read_text(encoding="utf-8-sig"))
         if set(config) - {
             "target",
+            "platform",
             "iterations",
             "profile",
             "limit",
@@ -77,6 +83,12 @@ def arguments(argv):
             p.error("Unsupported configuration key")
         p.set_defaults(**config)
     a = p.parse_args(argv)
+    if a.platform is not None and a.platform not in PLATFORMS:
+        p.error("Unknown platform")
+    if a.project and (a.action != "export" or a.export or a.original):
+        p.error(
+            "Use --project only for a working export, without --export or --original"
+        )
     if a.all and (a.skill or a.action != "maximize") or not (a.all or a.skill):
         p.error("Provide a skill or maximize --all")
     if a.target is None:
@@ -121,9 +133,22 @@ def arguments(argv):
 def run(root, name, a):
     if not re.fullmatch("[A-Za-z0-9_-]+", name):
         raise ValueError("Use a simple skill directory name")
-    adapter = CheckedAdapter(codex, a.runner)
+
     db = root / name
     index = db / "versions.json"
+    versions = (
+        []
+        if a.action == "import"
+        else json.loads(index.read_text(encoding="utf-8-sig"))
+    )
+    previous = versions[-1].get("platform", "codex") if versions else "codex"
+    platform = PLATFORMS[a.platform or previous]
+    changing = platform.name != previous
+    if changing and a.action not in ("import", "maximize", "switch"):
+        raise ValueError(
+            "Select the platform with maximize or switch and approve the preview before export"
+        )
+    adapter = CheckedAdapter(platform, a.runner)
     if a.action == "import":
         src = Path(a.skill).resolve()
         if index.exists() or root.resolve().is_relative_to(src):
@@ -135,6 +160,7 @@ def run(root, name, a):
         db.mkdir(exist_ok=True)
         key = storage.snapshot(db, original)
         initial = {
+            "platform": platform.name,
             "id": "v1",
             "parent": None,
             "hash": key,
@@ -152,7 +178,8 @@ def run(root, name, a):
             render(report(name, original, original, initial, adapter.assess), a.format)
         )
         return
-    versions = json.loads(index.read_text(encoding="utf-8-sig"))
+    for v in versions:
+        v.setdefault("platform", "codex")
     lookup = {v["id"]: v for v in versions}
     current = versions[-1]
     if (
@@ -169,7 +196,17 @@ def run(root, name, a):
         print(
             json.dumps(
                 [
-                    {k: v[k] for k in ("id", "hash", "parent", "profile", "action")}
+                    {
+                        k: v[k]
+                        for k in (
+                            "id",
+                            "hash",
+                            "parent",
+                            "profile",
+                            "action",
+                            "platform",
+                        )
+                    }
                     for v in versions
                 ],
                 indent=2,
@@ -197,7 +234,7 @@ def run(root, name, a):
         print(render(data, a.format))
         return
     if a.action == "export" or (a.action == "revert" and a.original):
-        if not a.export:
+        if not a.export and not a.project:
             raise ValueError("Specify --export NEW_DIRECTORY")
         if not a.original:
             score = adapter.assess(files, current["tests"])
@@ -208,7 +245,10 @@ def run(root, name, a):
                     "Inspect findings with verify before exporting. After review add --reviewed-snapshot "
                     + storage.digest(files)
                 )
-        storage.export(original if a.original else files, Path(a.export))
+        dest = platform.destination(a.project, files) if a.project else Path(a.export)
+        storage.export(original if a.original else files, dest)
+        if a.project:
+            print(json.dumps({"platform": platform.name, "path": str(dest)}))
         return
     if a.tests is not None:
         a.tests = current["tests"] + [t for t in a.tests if t not in current["tests"]]
@@ -245,13 +285,14 @@ def run(root, name, a):
         if a.patches and not adapter.identity:
             raise ValueError("Semantic patches require an independent --runner")
         start = files
-        if a.action == "switch":
+        if a.action == "switch" or changing:
             start, records, base = original, [], versions[0]["hash"]
         a.offset = max([0] + [int(r["id"][2:]) for v in versions for r in v["changes"]])
         trial, added, rejected = optimize(start, adapter, a, records)
         records = records + added
     key = storage.digest(trial)
     version = {
+        "platform": platform.name,
         "id": f"v{len(versions) + 1}",
         "parent": current["id"],
         "hash": key,
@@ -273,6 +314,7 @@ def run(root, name, a):
         json.dumps(
             [
                 name,
+                platform.name,
                 current["id"],
                 current["hash"],
                 key,
@@ -290,7 +332,8 @@ def run(root, name, a):
     if (
         a.dry_run
         or not a.approve
-        or files == trial
+        or not changing
+        and files == trial
         and records == current["changes"]
         and a.tests == current["tests"]
         and adapter.identity == current.get("runner")

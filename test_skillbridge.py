@@ -252,3 +252,46 @@ print(json.dumps({'task tracking':b'TaskList' in doc}))
         if os.name == "nt":
             for path in ["CON.txt", "assets/name.", "data/NUL"]:
                 self.assertRaises(ValueError, storage.validate_path, path)
+
+    def test_platform_roundtrip(self):
+        self.doc.write_text(DOC + "/demo hello\n/other example\n")
+        self.commit("save", self.src)
+        # A new import includes the invocation in the immutable original.
+        src = self.root / "sample"
+        src.mkdir()
+        (src / "SKILL.md").write_bytes(self.doc.read_bytes())
+        self.call("import", src)
+        for target, directory, invocation, tool in [
+            ("codex", ".agents", "$demo hello", "shell command"),
+            ("cursor", ".cursor", "/demo hello", "Cursor terminal"),
+            ("gemini", ".gemini", "Use the demo skill hello", "run_shell_command"),
+        ]:
+            self.commit("maximize", "sample", "--target", 100, "--platform", target)
+            self.assertEqual(self.call("verify", "sample")["platform"], target)
+            self.call("export", "sample", "--project", self.root)
+            text = (self.root / directory / "skills" / "demo" / "SKILL.md").read_text()
+            self.assertIn(invocation, text)
+            self.assertIn(tool, text)
+            self.assertIn("/other example", text)
+            self.assertRaises(
+                SystemExit, self.call, "export", "sample", "--project", self.root
+            )
+
+    def test_approval_is_platform_specific(self):
+        args = ("maximize", "demo", "--target", 0)
+        token = self.call(*args, "--platform", "cursor")["Approval"]
+        self.assertRaises(
+            SystemExit, self.call, *args, "--platform", "gemini", "--approve", token
+        )
+        self.commit(*args, "--platform", "gemini")
+        self.assertEqual(self.call("report", "demo")["Summary"]["platform"], "gemini")
+        self.assertRaises(
+            SystemExit,
+            self.call,
+            "export",
+            "demo",
+            "--project",
+            self.root,
+            "--platform",
+            "cursor",
+        )

@@ -1,6 +1,31 @@
 # SkillBridge
 
-A local, review-first Claude skill converter for Codex. Python 3.10+ on Windows, macOS or Linux. Run `python3 -m skillbridge` from this checkout or install with `python3 -m pip install .` in a virtual environment. For natural-language operation copy the bundled skills/skillbridge folder into your Codex skills directory and invoke $skillbridge.
+A local, review-first Claude skill converter for Codex, Cursor and Gemini CLI. Python 3.10+ on Windows, macOS or Linux. Run `python3 -m skillbridge` from this checkout or install with `python3 -m pip install .` in a virtual environment. For natural-language operation, copy the bundled `skills/skillbridge` folder into your client's skills directory and keep the CLI on PATH.
+
+## Choose a platform
+
+| Platform | Project export | How to request the skill |
+|---|---|---|
+| `codex` (default) | `.agents/skills/demo/` | `$demo` |
+| [`cursor`](https://cursor.com/docs/context/skills) | `.cursor/skills/demo/` | `/demo` in Agent chat |
+| [`gemini`](https://geminicli.com/docs/cli/skills/) | `.gemini/skills/demo/` | Describe the task or ask Gemini CLI to use the demo skill |
+
+Start with a folder called `demo` containing a SKILL.md file. Review the preview before replacing TOKEN with its Approval value. Use an existing project directory you control.
+
+```sh
+skillbridge import ./demo
+skillbridge maximize demo --platform cursor --target 95
+skillbridge maximize demo --platform cursor --target 95 --approve TOKEN
+skillbridge export demo --platform cursor --project ./my-project
+```
+
+For Gemini CLI repeat the last three commands with `--platform gemini` and a fresh token. The platform is saved per version. Changing platforms rebuilds from the original, so manually saved edits may need reapplying. A preview leaves the active version untouched. Existing exports are never overwritten. The destination folder uses the skill name in the header. Use separate project folders for testing clients that also read .agents/skills to avoid duplicate names.
+
+The converters adjust supported tool descriptions and self-invocation examples. Cursor keeps slash syntax, Gemini CLI receives natural-language requests, and Codex uses dollar mentions. The same static scoring rubric applies to all three. No model API key is needed for conversion. Gemini support targets the CLI, not a standalone model API or web chat.
+
+### Cross-platform checks
+
+Three sample exports (Example Command, CLAUDE.md Improver and Playground) were enabled in Codex and Gemini CLI 0.74.1. Gemini ignored the untrusted test workspace, so its loader check used a temporary user skills folder. The three Cursor folders matched the original 12 files byte for byte. Live Cursor discovery and end-to-end model execution remain unverified.
 
 ## Windows quick start
 

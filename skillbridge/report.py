@@ -28,6 +28,7 @@ def report(name, original, files, version, assess):
     records = version["changes"]
     target = version["target"]
     summary = {
+        "platform": version.get("platform", "codex"),
         "original": before["compatibility"],
         "requested": target,
         "achieved": after["compatibility"],

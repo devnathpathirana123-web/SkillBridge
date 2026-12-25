@@ -1,5 +1,6 @@
 import re
 
+from .platforms import PLATFORMS
 from .security import scan
 
 # Each rule is also a detector, independent of the selected profile.
@@ -51,11 +52,15 @@ def missing_resources(files, doc):
     )
 
 
-def proposals(files):
+def proposals(files, platform=PLATFORMS["codex"]):
     doc = files["SKILL.md"].decode()
     for level, kind, old, new, why in RULES:
         if kind == "paths" and missing_resources(files, doc):
             continue
+        if old == "`Bash`":
+            new = f"`{platform.shell}`"
+        elif old == "`Read`":
+            new = f"`{platform.read}`"
         if old in doc:
             yield {
                 "level": level,
@@ -75,25 +80,29 @@ def proposals(files):
                 "new": "#!/usr/bin/env python3",
                 "reason": "Resolve Python 3 through PATH",
             }
-    for old in re.findall(r"(?m)^/([a-z0-9-]+)(?= |$)", doc):
+    if platform.name == "cursor":
+        return
+    for old in re.findall(r"(?m)^/([a-z0-9-]+)(?= |\r?$)", doc):
+        if not re.search(r"(?m)^name:[ \t]+" + re.escape(old) + r"[ \t]*\r?$", doc):
+            continue
         yield {
             "level": 2,
             "category": "tools",
             "file": "SKILL.md",
             "old": "/" + old,
-            "new": "$" + old,
+            "new": platform.invocation.format(name=old),
             "scope": "invocation",
-            "reason": "Translate slash invocation to skill mention",
+            "reason": f"Use {platform.name} skill invocation syntax",
         }
 
 
-def assess(files, tests):
+def assess(files, tests, platform=PLATFORMS["codex"]):
     doc = files["SKILL.md"].decode()
     header = re.match(r"---\r?\n(.*?)\r?\n---\s*(.*)", doc, re.DOTALL)
     gaps = sorted(set(re.findall(UNKNOWN, doc)))
     missing = missing_resources(files, doc)
     gaps.extend("Missing plugin resource: " + path for path in missing)
-    rules = list(proposals(files))
+    rules = list(proposals(files, platform))
     hits = lambda kinds: [p["reason"] for p in rules if p["category"] in kinds]
     criteria = {
         "metadata": 20
@@ -136,6 +145,8 @@ def assess(files, tests):
         passed = b is not None and bool(t["contains"]) and t["contains"].encode() in b
         evidence.append({"test": t, "passed": passed})
     return {
+        "platform": platform.name,
+        "project_folder": platform.directory + "/skills",
         "coverage": "unknown" if not tests else "Only supplied assertions checked",
         "compatibility": sum(criteria.values()),
         "criteria": criteria,

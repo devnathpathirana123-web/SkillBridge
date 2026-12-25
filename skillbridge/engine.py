@@ -36,7 +36,7 @@ def apply(files, patch):
         ):
             return
     if patch.get("scope") == "invocation":
-        pattern = r"(?m)^" + re.escape(old) + r"(?= |$)"
+        pattern = r"(?m)^" + re.escape(old) + r"(?= |\r?$)"
         updated, count = re.subn(pattern, lambda _: new, text)
         if not count:
             return
